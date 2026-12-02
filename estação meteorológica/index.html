@@ -1,75 +1,48 @@
 <!DOCTYPE html>
 <html lang="pt-br">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sistema Meteorológico</title>
-    <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Painel ESP32</title>
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
-    <header>
-        <div class="card-esqueda">
-            <div class="bloco-topo-horizontal">
-                <div class="bloco-temperatura-container">
-                    <h1 class="temp-atual">--</h1>
-                    <span class="unidade-ativa">°C</span>
-                </div>
-                
-                <div class="infos-ao-lado">
-                    <div class="botoes-temp">
-                        <button class="c selecionado">°C</button> <span>|</span>
-                        <button class="f">°F</button>
-                    </div>
-                    <div class="detalhes-extras">
-                        <span>Umidade: <span class="umidade">--</span>%</span>
-                        <span>Pressão: <span class="pressao">--</span> hPa</span>
-                        <span>Luminosidade: <span class="luminosidade">--</span></span>
-                    </div>
-                </div>
-            </div>
-        </div>
-        
-        <div class="card-direita">
-            <h2>Estação Meteorológica ESP32</h2>
-            <p class="data-atual"></p>
-            <p class="hora-atual"></p>
-        </div>
-    </header>
-    
-    <main>
-        <div class="chart">
-            <h3>Tendências Meteorológicas</h3>
-            <div style="position: relative; height: 200px; width: 100%;">
-                <canvas id="myChart"></canvas>
-            </div>
-        </div>
-
-        <div class="leituras">
-            <p>Leituras Recentes</p>
-            <div class="max">
-                <p>Temperatura Máxima</p>
-                <p class="t-max">--</p>
-            </div>
-            <div class="min">
-                <p>Temperatura Mínima</p>
-                <p class="t-min">--</p>
-            </div>
-            <div class="umi">
-                <p>Umidade Média</p>
-                <p class="u-media">--</p>
-            </div>
-            <div class="luz">
-                <p>Luminosidade</p>
-                <p class="l-atual">--</p>
-            </div>
-        </div>
-    </main>
-
-    <footer>
-        <p>Última atualização: <span class="atualizacao">--:--</span> | Dados em tempo real</p>
-    </footer>
-
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="script.js"></script>
+<h1>Painel de Monitoramento</h1>
+<p class="subtitulo">Monitoramento dos sensores ESP32</p>
+<p class="status" id="status">Conectando...</p>
+<div class="container">
+<div class="card"><h3>Temperatura</h3><span class="valor" id="temperatura">--</span> <span class="unidade">°C</span></div>
+<div class="card"><h3>Umidade</h3><span class="valor" id="umidade">--</span> <span class="unidade">%</span></div>
+<div class="card"><h3>Pressão</h3><span class="valor" id="pressao">--</span> <span class="unidade">hPa</span></div>
+<div class="card"><h3>Luminosidade</h3><span class="valor" id="luminosidade">--</span></div>
+</div>
+<div class="secao">
+<h2>Leituras em tempo real</h2>
+<p class="nota">Atualizadas a cada 2 segundos. Ficam só nesta página (últimas 10) e se apagam ao recarregar.</p>
+<div style="overflow-x:auto;">
+<table class="tabela">
+<thead><tr><th>Horário</th><th>Temperatura</th><th>Umidade</th><th>Pressão</th><th>Luminosidade</th></tr></thead>
+<tbody id="aoVivo"></tbody>
+</table>
+</div>
+</div>
+<div class="secao">
+<h2>Gráfico de temperatura e umidade</h2>
+<div class="card grafico"><canvas id="graficoSensores"></canvas></div>
+</div>
+<div class="secao">
+<h2>Registros salvos na memória Flash</h2>
+<p class="nota">Um registro é salvo a cada 1 minuto e a tabela atualiza sozinha quando entra um novo.</p>
+<button class="limpar" onclick="limparLogs()">Limpar histórico</button>
+<p id="quantidade"></p>
+<p id="ultimoRegistro" style="margin-top:8px;"></p>
+<div style="overflow-x:auto; margin-top:15px;">
+<table class="tabela">
+<thead><tr><th>Horário</th><th>Temperatura</th><th>Umidade</th><th>Pressão</th><th>Luminosidade</th></tr></thead>
+<tbody id="historico"></tbody>
+</table>
+</div>
+</div>
+<script src="/script.js"></script>
 </body>
 </html>
