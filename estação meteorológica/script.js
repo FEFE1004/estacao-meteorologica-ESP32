@@ -1,246 +1,178 @@
-let tempCelsius = 0;
-let tempFahrenheit = 0;
-let umidadeGlobal = 0;
-
-let historicoTemperaturasC = [];
-let historicoUmidades = [];
-let historicoLuminosidades = []; 
-
-function buscarDadosSensores(){
-    fetch('http://10.169.49.4/dados')
-        .then(resposta => {
-            if (!resposta.ok) {
-                throw new Error("Erro na resposta do ESP32");
-            }
-            return resposta.json();
-        })
-        .then(dados => {
-            tempCelsius = parseFloat(dados.temperaturaC);
-            tempFahrenheit = parseFloat(dados.temperaturaF);
-            umidadeGlobal = parseFloat(dados.umidade);
-            let pressaoGlobal = parseFloat(dados.pressao);
-        
-            let lumBruto = parseInt(dados.luminosidade);
-            
-            let lumCorrigido = 4095 - lumBruto;
-            let valorLux = (lumCorrigido / 4095) * 1000;
-            valorLux = Math.max(0, Math.min(1000, valorLux));
-
-            const elLuz = document.querySelector('.luminosidade');
-            const elLAtual = document.querySelector('.l-atual');
-
-            let statusLuz = "";
-            let textoFormatado = `${valorLux.toFixed(0)} lx`;
-            
-            document.body.classList.remove('modo-escuro-total', 'modo-meio-escuro', 'modo-ambiente', 'modo-intenso');
-
-            if (lumBruto == 4095) {
-                statusLuz = `Totalmente Escuro (${textoFormatado})`;
-                document.body.classList.remove('modo-escuro-total', 'modo-meio-escuro', 'modo-ambiente', 'modo-intenso');
-                document.body.classList.add('modo-escuro-total');
-            } else if (lumBruto > 4000) {
-                statusLuz = `Meio Escuro (${textoFormatado})`;
-                document.body.classList.remove('modo-escuro-total', 'modo-meio-escuro', 'modo-ambiente', 'modo-intenso');
-                document.body.classList.add('modo-meio-escuro');
-            } else if (lumBruto > 1400) {
-                statusLuz = `Luz Ambiente (${textoFormatado})`; 
-                document.body.classList.remove('modo-escuro-total', 'modo-meio-escuro', 'modo-ambiente', 'modo-intenso');
-                document.body.classList.add('modo-ambiente');
-            } else {
-                statusLuz = `Intenso (${textoFormatado})`;
-                document.body.classList.remove('modo-escuro-total', 'modo-meio-escuro', 'modo-ambiente', 'modo-intenso');
-                document.body.classList.add('modo-intenso');
-            }
-            
-
-            if (elLuz) elLuz.textContent = textoFormatado;
-            if (elLAtual) elLAtual.textContent = statusLuz;
-           
-            historicoTemperaturasC.push(tempCelsius);
-            historicoUmidades.push(umidadeGlobal);
-            historicoLuminosidades.push(valorLux);
-
-            if (historicoTemperaturasC.length > 2160) {
-                historicoTemperaturasC.shift();
-                historicoUmidades.shift();
-                historicoLuminosidades.shift();
-            }
-
-            const btnCelsius = document.querySelector('.c');
-            const elementoTempAtual = document.querySelector('.temp-atual');
-
-            if (elementoTempAtual) {
-                if (btnCelsius && btnCelsius.classList.contains('selecionado')) {
-                    elementoTempAtual.textContent = tempCelsius.toFixed(1);
-                } else {
-                    elementoTempAtual.textContent = tempFahrenheit.toFixed(1);
-                }
-            }
-
-            const elUmi = document.querySelector('.umidade');
-            const elPres = document.querySelector('.pressao');
-
-            if (elUmi) elUmi.textContent = umidadeGlobal.toFixed(1);
-            if (elPres) elPres.textContent = pressaoGlobal.toFixed(2);
-
-            const tempMax = Math.max(...historicoTemperaturasC);
-            const tempMin = Math.min(...historicoTemperaturasC);
-            const umiMedia = historicoUmidades.reduce((a, b) => a + b, 0) / historicoUmidades.length;
-
-            const elTMax = document.querySelector('.t-max');
-            const elTMin = document.querySelector('.t-min');
-            const elUMedia = document.querySelector('.u-media');
-
-            if (elTMax) elTMax.textContent = tempMax.toFixed(1) + " °C";
-            if (elTMin) elTMin.textContent = tempMin.toFixed(1) + " °C";
-            if (elUMedia) elUMedia.textContent = umiMedia.toFixed(1) + " %";
-
-            const horaFormatada = new Date().toLocaleTimeString();
-            const elAtualizacao = document.querySelector('.atualizacao');
-            if (elAtualizacao) elAtualizacao.textContent = horaFormatada;
-
-            myChart.data.labels.push(horaFormatada);
-
-            if (btnCelsius && btnCelsius.classList.contains('selecionado')){
-                myChart.data.datasets[0].data.push(tempCelsius);
-            } else {
-                myChart.data.datasets[0].data.push(tempFahrenheit);
-            }
-
-            myChart.data.datasets[1].data.push(umidadeGlobal);
-
-            if (myChart.data.labels.length > 2160) {
-                myChart.data.labels.shift();
-                myChart.data.datasets[0].data.shift();
-                myChart.data.datasets[1].data.shift();
-            }
-
-            myChart.update();
-        })
-        .catch(erro => {
-            console.log('Ainda sem ligação à placa', erro);
-        });
+let ultimosLogs = [], ref = null, contadorAnterior = -1, aoVivo = [];
+const $ = id => document.getElementById(id);
+const fmt = (v, c) => v == null ? "--" : Number(v).toFixed(c);
+function horaDe(l) {
+    if (l.epoch > 0) return l.epoch;
+    if (ref && l.tempoMs <= ref.ms) return ref.epoch - (ref.ms - l.tempoMs) / 1000;
+    return null;
 }
-
-buscarDadosSensores();
-setInterval(buscarDadosSensores, 5000);
-
-const ctx = document.getElementById('myChart').getContext('2d');
-const myChart = new Chart(ctx, {
-    type: 'line',
-    data: {
-        labels: [],
-        datasets: [
-            {
-                label: 'Temperatura (°C)',
-                data: [],
-                borderColor: '#ff6384',
-                backgroundColor: 'rgba(255, 99, 132, 0.2)',
-                borderWidth: 2,
-                tension: 0.3,
-                pointRadius: 0, 
-                pointHoverRadius: 5,
-                yAxisID: 'y'
-            },
-            {
-                label: 'Umidade (%)',
-                data: [],
-                borderColor: '#36a2eb',
-                backgroundColor: 'rgba(54, 162, 235, 0.2)',
-                borderWidth: 2,
-                tension: 0.3,
-                pointRadius: 0, 
-                pointHoverRadius: 5,
-                yAxisID: 'y1'
-            }
-        ]
-    },
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        scales: {
-            y: {
-                type: 'linear',
-                display: true,
-                position: 'left',
-                title: {
-                    display: true,
-                    text: 'Temperatura'
-                }
-            },
-            y1: {
-                type: 'linear',
-                display: true,
-                position: 'right',
-                title: {
-                    display: true,
-                    text: 'Umidade (%)'
-                },
-                grid: {
-                    drawOnChartArea: false,
-                },
-            }
+function fmtHora(s) {
+    return s == null ? "--" : new Date(s * 1000).toLocaleString("pt-BR");
+}
+function rotulo(l) {
+    const h = horaDe(l);
+    if (h == null) return (Number(l.tempoMs) / 1000).toFixed(0) + "s";
+    return new Date(h * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+function faixa(logs, chave) {
+    const v = logs.map(l => l[chave]).filter(x => x !== null && x !== undefined).map(Number);
+    if (v.length === 0) return null;
+    let mn = Math.min.apply(null, v), mx = Math.max.apply(null, v);
+    if (mn === mx) { mn -= 1; mx += 1; }
+    const folga = (mx - mn) * 0.1;
+    return [mn - folga, mx + folga];
+}
+function desenharGrafico(logs) {
+    const canvas = $("graficoSensores");
+    const w = canvas.clientWidth, h = 260;
+    if (w === 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = "12px Arial";
+    const cor = getComputedStyle(document.body).color;
+    if (logs.length < 2) {
+        ctx.fillStyle = cor;
+        ctx.textAlign = "center";
+        ctx.fillText("Aguardando registros (1 por minuto)...", w / 2, h / 2);
+        return;
+    }
+    const m = { e: 50, d: 50, t: 30, b: 28 };
+    const iw = w - m.e - m.d, ih = h - m.t - m.b;
+    const ft = faixa(logs, "temperaturaC"), fu = faixa(logs, "umidade");
+    for (let i = 0; i <= 4; i++) {
+        const y = m.t + ih * i / 4;
+        ctx.strokeStyle = "rgba(128,128,128,0.25)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(m.e, y);
+        ctx.lineTo(w - m.d, y);
+        ctx.stroke();
+        if (ft) {
+            ctx.fillStyle = "#ef5350";
+            ctx.textAlign = "right";
+            ctx.fillText((ft[1] - (ft[1] - ft[0]) * i / 4).toFixed(1), m.e - 6, y + 4);
+        }
+        if (fu) {
+            ctx.fillStyle = "#42a5f5";
+            ctx.textAlign = "left";
+            ctx.fillText((fu[1] - (fu[1] - fu[0]) * i / 4).toFixed(1), w - m.d + 6, y + 4);
         }
     }
-});
-
-const btnC = document.querySelector('.c');
-const btnF = document.querySelector('.f');
-const spanUnidade = document.querySelector('.unidade-ativa');
-const elementoTempAtual = document.querySelector('.temp-atual');
-
-if (btnC) {
-    btnC.addEventListener('click', () => {
-        if (!btnC.classList.contains('selecionado')) {
-            btnC.classList.add('selecionado');
-            if (btnF) btnF.classList.remove('selecionado');
-            if (spanUnidade) spanUnidade.textContent = '°C';
-            if (elementoTempAtual) elementoTempAtual.textContent = tempCelsius.toFixed(1);
-
-            myChart.data.datasets[0].label = 'Temperatura (°C)';
-            myChart.options.scales.y.title.text = 'Temperatura (°C)';
-            
-            myChart.data.datasets[0].data = historicoTemperaturasC.slice(-myChart.data.labels.length);
-            myChart.update();
-        }
+    function linha(chave, f, corLinha) {
+        if (!f) return;
+        ctx.beginPath();
+        ctx.strokeStyle = corLinha;
+        ctx.lineWidth = 2;
+        let inicio = true;
+        logs.forEach((l, i) => {
+            if (l[chave] === null || l[chave] === undefined) { inicio = true; return; }
+            const x = m.e + iw * i / (logs.length - 1);
+            const y = m.t + ih * (1 - (Number(l[chave]) - f[0]) / (f[1] - f[0]));
+            if (inicio) { ctx.moveTo(x, y); inicio = false; } else { ctx.lineTo(x, y); }
+        });
+        ctx.stroke();
+    }
+    linha("temperaturaC", ft, "#ef5350");
+    linha("umidade", fu, "#42a5f5");
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#ef5350";
+    ctx.fillText("● Temperatura (°C)", m.e, 16);
+    ctx.fillStyle = "#42a5f5";
+    ctx.fillText("● Umidade (%)", m.e + 150, 16);
+    ctx.fillStyle = cor;
+    ctx.textAlign = "left";
+    ctx.fillText(rotulo(logs[0]), m.e, h - 8);
+    ctx.textAlign = "right";
+    ctx.fillText(rotulo(logs[logs.length - 1]), w - m.d, h - 8);
+}
+function linhaTabela(valores) {
+    const tr = document.createElement("tr");
+    valores.forEach(v => {
+        const td = document.createElement("td");
+        td.textContent = v;
+        tr.appendChild(td);
     });
+    return tr;
 }
-
-if (btnF) {
-    btnF.addEventListener('click', () => {
-        if (!btnF.classList.contains('selecionado')) {
-            btnF.classList.add('selecionado');
-            if (btnC) btnC.classList.remove('selecionado');
-            if (spanUnidade) spanUnidade.textContent = '°F';
-            if (elementoTempAtual) elementoTempAtual.textContent = tempFahrenheit.toFixed(1);
-
-            myChart.data.datasets[0].label = 'Temperatura (°F)';
-            myChart.options.scales.y.title.text = 'Temperatura (°F)';
-            
-            myChart.data.datasets[0].data = historicoTemperaturasC.slice(-myChart.data.labels.length).map(c => parseFloat(((c * 9/5) + 32).toFixed(1)));
-            myChart.update();
+function classificar(luz) {
+    if (luz <= 50) { document.body.className = "escuro"; return "Escuro"; }
+    if (luz <= 1000) { document.body.className = "ambiente"; return "Luz ambiente"; }
+    document.body.className = "intenso";
+    return "Luz forte";
+}
+function desenharAoVivo() {
+    const tabela = $("aoVivo");
+    tabela.innerHTML = "";
+    aoVivo.forEach(r => tabela.appendChild(linhaTabela([fmtHora(r.t), fmt(r.temp, 2), fmt(r.umid, 2), fmt(r.pres, 2), r.luz])));
+}
+async function carregarDados() {
+    try {
+        const resposta = await fetch("/dados", { cache: "no-store" });
+        if (!resposta.ok) throw new Error("Falha na leitura");
+        const d = await resposta.json();
+        const agora = Date.now() / 1000;
+        ref = { epoch: agora, ms: Number(d.tempoMs) };
+        $("temperatura").textContent = fmt(d.temperaturaC, 2);
+        $("umidade").textContent = fmt(d.umidade, 2);
+        $("pressao").textContent = fmt(d.pressao, 2);
+        $("luminosidade").textContent = classificar(Number(d.luminosidade));
+        $("status").textContent = "ESP32 conectado";
+        aoVivo.unshift({ t: agora, temp: d.temperaturaC, umid: d.umidade, pres: d.pressao, luz: d.luminosidade });
+        if (aoVivo.length > 10) aoVivo.pop();
+        desenharAoVivo();
+        if (d.registros !== contadorAnterior) {
+            contadorAnterior = d.registros;
+            carregarLogs();
         }
-    });
+    } catch (erro) {
+        console.error("Erro em /dados:", erro);
+        $("status").textContent = "Erro ao conectar com o ESP32";
+    }
 }
-
-function atualizarDataEHora(){
-    const agora = new Date();
-    const dia = String(agora.getDate()).padStart(2, '0');
-    const mes = String(agora.getMonth() + 1).padStart(2, '0');
-    const ano = agora.getFullYear();
-
-    const dataAtual = `${dia}/${mes}/${ano}`;
-    const elementoData = document.querySelector('.data-atual');
-    if (elementoData) elementoData.textContent = dataAtual;
-
-    const hora = String(agora.getHours()).padStart(2,'0');
-    const minutos = String(agora.getMinutes()).padStart(2, '0');
-    const segundos = String(agora.getSeconds()).padStart(2, '0');
-
-    const horaAtual = `${hora}:${minutos}:${segundos}`;
-    const elementoHora = document.querySelector('.hora-atual');
-    if (elementoHora) elementoHora.textContent = horaAtual;
+async function carregarLogs() {
+    try {
+        const resposta = await fetch("/logs?t=" + Date.now(), { cache: "no-store" });
+        if (!resposta.ok) throw new Error("Falha ao consultar Flash");
+        const logs = await resposta.json();
+        ultimosLogs = logs;
+        const tabela = $("historico");
+        tabela.innerHTML = "";
+        $("quantidade").textContent = "Registros armazenados na Flash: " + logs.length;
+        if (logs.length > 0) {
+            $("ultimoRegistro").textContent = "Último registro salvo em: " + fmtHora(horaDe(logs[logs.length - 1]));
+        } else {
+            $("ultimoRegistro").textContent = "Nenhum registro armazenado ainda.";
+        }
+        logs.slice(-20).reverse().forEach(l => {
+            tabela.appendChild(linhaTabela([fmtHora(horaDe(l)), fmt(l.temperaturaC, 2), fmt(l.umidade, 2), fmt(l.pressao, 2), l.luminosidade]));
+        });
+        desenharGrafico(logs.slice(-120));
+    } catch (erro) {
+        console.error("Erro ao carregar histórico:", erro);
+        $("quantidade").textContent = "Erro ao consultar os registros da memória Flash.";
+    }
 }
-
-atualizarDataEHora();
-setInterval(atualizarDataEHora, 1000);
+async function limparLogs() {
+    if (!confirm("Deseja realmente apagar todos os registros?")) return;
+    try {
+        const resposta = await fetch("/limpar-logs", { method: "POST" });
+        if (!resposta.ok) throw new Error("Erro ao apagar");
+        await carregarLogs();
+        alert("Histórico apagado!");
+    } catch (erro) {
+        alert("Não foi possível apagar o histórico.");
+    }
+}
+async function iniciar() {
+    try {
+        await fetch("/hora?t=" + Math.floor(Date.now() / 1000), { method: "POST" });
+    } catch (erro) {}
+    carregarDados();
+    setInterval(carregarDados, 2000);
+}
+window.addEventListener("resize", () => desenharGrafico(ultimosLogs.slice(-120)));
+iniciar();
